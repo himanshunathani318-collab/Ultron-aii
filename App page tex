@@ -1,0 +1,230 @@
+"use client";
+
+import React, { useState, useEffect, useRef } from "react";
+import { Mic, MicOff, Brain, FileText, Trash2, Sparkles } from "lucide-react";
+
+export default function UltronApp() {
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [status, setStatus] = useState("Tap Mic or say 'Hey Ultron'");
+  const [messages, setMessages] = useState<{ role: string; text: string }[]>([]);
+  const [memories, setMemories] = useState<string[]>([]);
+  const [showMemory, setShowMemory] = useState(false);
+  const [newMemory, setNewMemory] = useState("");
+  const [meetingMode, setMeetingMode] = useState(false);
+  const [meetingTranscript, setMeetingTranscript] = useState("");
+
+  const recognitionRef = useRef<any>(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("ultron_memories");
+    if (saved) setMemories(JSON.parse(saved));
+
+    if (typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window)) {
+      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = "en-IN";
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setStatus("Listening, Boss...");
+      };
+
+      recognition.onresult = async (event: any) => {
+        const transcript = event.results[0][0].transcript;
+        if (meetingMode) {
+          setMeetingTranscript((prev) => prev + " " + transcript);
+          return;
+        }
+        handleSend(transcript);
+      };
+
+      recognition.onerror = () => {
+        setIsListening(false);
+        setStatus("Tap Mic to speak");
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        if (meetingMode && recognitionRef.current) {
+          try { recognitionRef.current.start(); } catch (e) {}
+        }
+      };
+
+      recognitionRef.current = recognition;
+    }
+  }, [meetingMode]);
+
+  const toggleMic = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+    } else {
+      recognitionRef.current?.start();
+    }
+  };
+
+  const handleSend = async (text: string) => {
+    setMessages((prev) => [...prev, { role: "Boss", text }]);
+    setStatus("Thinking...");
+
+    // ऑटो-मेमोरी सेव (अगर आप कहें "remember" या "yaad rakhna")
+    if (text.toLowerCase().includes("remember") || text.toLowerCase().includes("yaad rakhna")) {
+      const updated = [...memories, text];
+      setMemories(updated);
+      localStorage.setItem("ultron_memories", JSON.stringify(updated));
+    }
+
+    try {
+      const res = await fetch("/api/ultron", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, memories }),
+      });
+
+      const data = await res.json();
+      setMessages((prev) => [...prev, { role: "ULTRON", text: data.reply }]);
+      setStatus("Ready, Boss");
+
+      if (data.audio) {
+        const audio = new Audio(`data:audio/mp3;base64,${data.audio}`);
+        setIsSpeaking(true);
+        audio.onended = () => setIsSpeaking(false);
+        audio.play();
+      }
+    } catch (err) {
+      setStatus("Connection error, Boss.");
+    }
+  };
+
+  const toggleMeetingMode = () => {
+    if (!meetingMode) {
+      setMeetingTranscript("");
+      setMeetingMode(true);
+      recognitionRef.current?.start();
+      setStatus("Meeting Mode Active: Recording...");
+    } else {
+      setMeetingMode(false);
+      recognitionRef.current?.stop();
+      if (meetingTranscript.trim()) {
+        handleSend(`Summarize this meeting with action items: ${meetingTranscript}`);
+      }
+    }
+  };
+
+  const addMemoryManual = () => {
+    if (!newMemory.trim()) return;
+    const updated = [...memories, newMemory];
+    setMemories(updated);
+    localStorage.setItem("ultron_memories", JSON.stringify(updated));
+    setNewMemory("");
+  };
+
+  const deleteMemory = (index: number) => {
+    const updated = memories.filter((_, i) => i !== index);
+    setMemories(updated);
+    localStorage.setItem("ultron_memories", JSON.stringify(updated));
+  };
+
+  return (
+    <main className="min-h-screen bg-black text-white flex flex-col items-center justify-between p-4 font-sans">
+      {/* Top Bar */}
+      <div className="w-full max-w-md flex justify-between items-center pt-2">
+        <h1 className="text-xl font-bold tracking-widest text-[#ff3046] drop-shadow-[0_0_8px_#ff3046]">
+          ULTRON
+        </h1>
+        <div className="flex gap-2">
+          <button
+            onClick={() => handleSend("Give me my Morning Brief: general stock market overview and motivation for today. Label it General info, not investment advice.")}
+            className="px-3 py-1.5 rounded-full bg-zinc-900 border border-cyan-500/40 text-cyan-400 text-xs flex items-center gap-1"
+          >
+            <Sparkles size={14} /> Brief
+          </button>
+          <button
+            onClick={toggleMeetingMode}
+            className={`px-3 py-1.5 rounded-full border text-xs flex items-center gap-1 ${
+              meetingMode ? "bg-red-600 border-red-400 text-white animate-pulse" : "bg-zinc-900 border-zinc-700 text-gray-300"
+            }`}
+          >
+            <FileText size={14} /> {meetingMode ? "Stop Meeting" : "Meeting"}
+          </button>
+          <button
+            onClick={() => setShowMemory(!showMemory)}
+            className="px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-700 text-gray-300 text-xs flex items-center gap-1"
+          >
+            <Brain size={14} /> Memory
+          </button>
+        </div>
+      </div>
+
+      {/* Memory Modal */}
+      {showMemory ? (
+        <div className="w-full max-w-md bg-zinc-950 border border-[#ff3046]/40 rounded-2xl p-4 my-4 flex-1 overflow-y-auto">
+          <h2 className="text-sm font-semibold text-[#ff3046] mb-3">ULTRON MEMORY BANK</h2>
+          <div className="flex gap-2 mb-4">
+            <input
+              type="text"
+              value={newMemory}
+              onChange={(e) => setNewMemory(e.target.value)}
+              placeholder="Add fact about you..."
+              className="flex-1 bg-black border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#ff3046]"
+            />
+            <button onClick={addMemoryManual} className="bg-[#ff3046] px-4 py-2 rounded-lg text-sm font-medium">
+              Save
+            </button>
+          </div>
+          <div className="space-y-2">
+            {memories.map((m, i) => (
+              <div key={i} className="flex justify-between items-center bg-zinc-900 p-2.5 rounded-lg text-xs">
+                <span>{m}</span>
+                <button onClick={() => deleteMemory(i)} className="text-gray-500 hover:text-red-500">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        /* Center Glowing Core */
+        <div className="flex flex-col items-center justify-center my-6">
+          <div
+            className={`w-44 h-44 rounded-full flex items-center justify-center transition-all duration-300 ${
+              isSpeaking
+                ? "scale-110 shadow-[0_0_70px_#ff3046] border-4 border-cyan-400"
+                : isListening
+                ? "scale-105 shadow-[0_0_50px_#00ffff] border-2 border-cyan-400 animate-pulse"
+                : "shadow-[0_0_35px_#ff3046] border-2 border-[#ff3046]/60"
+            } bg-gradient-to-br from-[#ff3046]/30 via-black to-cyan-950/30`}
+          >
+            <div className="w-24 h-24 rounded-full bg-[#ff3046] blur-md opacity-70 animate-ping" />
+            <div className="absolute w-20 h-20 rounded-full bg-[#ff3046] shadow-[0_0_30px_#ff3046]" />
+          </div>
+          <p className="mt-6 text-xs tracking-wider text-cyan-400 uppercase">{status}</p>
+        </div>
+      )}
+
+      {/* Chat History */}
+      <div className="w-full max-w-md h-40 overflow-y-auto space-y-2 px-2 mb-4 border-t border-zinc-900 pt-2">
+        {messages.map((msg, idx) => (
+          <div key={idx} className={`text-xs ${msg.role === "ULTRON" ? "text-[#ff3046]" : "text-gray-300"}`}>
+            <span className="font-bold">{msg.role}: </span>
+            <span>{msg.text}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Big Mic Button */}
+      <button
+        onClick={toggleMic}
+        className={`w-16 h-16 rounded-full flex items-center justify-center mb-4 transition-all ${
+          isListening
+            ? "bg-cyan-500 text-black shadow-[0_0_25px_#00ffff]"
+            : "bg-[#ff3046] text-white shadow-[0_0_25px_#ff3046]"
+        }`}
+      >
+        {isListening ? <MicOff size={28} /> : <Mic size={28} />}
+      </button>
+    </main>
+  );
+}
