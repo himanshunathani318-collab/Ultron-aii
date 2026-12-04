@@ -1,0 +1,25 @@
+Build me "ULTRON", a personal voice AI assistant web app.
+
+STACK: Next.js (App Router, TypeScript), Tailwind CSS, deployable on Vercel, installable as a PWA on my phone.
+
+DESIGN: dark futuristic UI, black background with red (#ff3046) and cyan glow. Centre screen: an animated glowing red "core" that pulses while Ultron listens and reacts while it speaks. Big mic button. Chat history below.
+
+VOICE:
+- Talk to Ultron with the mic (Web Speech API, English + Hinglish). Wake phrase "Hey Ultron" when the app is open.
+- Ultron replies out loud using ElevenLabs text-to-speech with my ELEVENLABS_VOICE_ID (stream the audio for fast replies).
+
+BRAIN: Google Gemini API (GEMINI_API_KEY, model gemini-2.5-flash). Personality: confident, smart, slightly dramatic, short replies, calls me "Boss". Speaks Hinglish if I do.
+
+MEMORY: Ultron remembers facts about me (name, goals, preferences, people, tasks). Save them automatically from chats, show them on a "Memory" page where I can edit or delete, and send relevant memories with every request.
+
+GOOGLE (OAuth sign-in, read-only scopes first):
+- YouTube Data API v3: my channel stats, latest videos, top comments; suggest video ideas and titles and draft comment replies (I approve before anything is posted).
+- Google Calendar API: read today's meetings, create events when I ask ("meeting kal 4 baje set karo").
+
+MEETING MODE: a button that listens during a meeting or call (on speaker) and writes a clean summary with action items, then saves it to memory.
+
+MORNING BRIEF: one tap before market opens: today's calendar, YouTube numbers, and a short market/news brief on the stocks in my watchlist using Gemini with Google Search grounding. Always label it "General info, not investment advice".
+
+SECURITY: all API keys only in .env.local and Vercel environment variables, called from server routes, never exposed to the browser, never committed. Add a .env.example.
+
+FINISH: run it locally, fix all errors, then give me simple steps to deploy on Vercel and set the Google OAuth redirect URL.
